@@ -1,175 +1,104 @@
-"""Gerenciador de demandas do TechFlow Core — Etapa 06.
+"""CRUD de demandas do TechFlow Core (armazenamento em memória)."""
+from .utils import validar_texto, validar_prioridade, validar_valor, STATUS_VALIDOS
+from .integracoes_api import consultar_cep, consultar_cotacao_dolar, converter_brl_para_usd
 
-Nesta etapa, os registros ficam em memória em uma lista de dicionários.
-Os dados são perdidos quando o programa é encerrado. A persistência com
-SQLite será tratada no desafio extra ou em uma etapa posterior.
-"""
-
-PRIORIDADES_VALIDAS = ("baixa", "media", "alta")
-STATUS_VALIDOS = ("aberta", "em andamento", "concluida")
+DEMANDAS = []
+PROXIMO_ID = 1
 
 
-def cadastrar_demanda(demandas, dados):
-    """Cadastra uma demanda, impedindo campos vazios e IDs duplicados."""
-    campos_obrigatorios = (
-        "id", "titulo", "solicitante", "prioridade", "cep", "cidade"
-    )
-
-    for campo in campos_obrigatorios:
-        if not str(dados.get(campo, "")).strip():
-            return False, f"O campo {campo} é obrigatório."
-
-    identificador = str(dados["id"]).strip()
-
-    if any(demanda["id"] == identificador for demanda in demandas):
-        return False, "Já existe uma demanda com esse ID."
-
-    prioridade = str(dados["prioridade"]).strip().lower()
-    if prioridade not in PRIORIDADES_VALIDAS:
-        return False, "Prioridade inválida. Use baixa, media ou alta."
-
+def cadastrar_demanda(titulo, solicitante, prioridade, cep, valor_estimado_brl):
+    """Valida e cria demanda; retorna registro ou None."""
+    global PROXIMO_ID
+    titulo = validar_texto(titulo)
+    solicitante = validar_texto(solicitante)
+    prioridade = validar_prioridade(prioridade)
+    cep = validar_texto(cep)
+    valor = validar_valor(valor_estimado_brl)
+    if not all((titulo, solicitante, prioridade, cep, valor)):
+        return None
+    endereco, erro = consultar_cep(cep)
+    cidade = endereco["cidade"] if endereco else "Não consultada"
+    cep_formatado = endereco["cep"] if endereco else cep
     demanda = {
-        "id": identificador,
-        "titulo": str(dados["titulo"]).strip(),
-        "solicitante": str(dados["solicitante"]).strip(),
+        "id": PROXIMO_ID,
+        "titulo": titulo,
+        "solicitante": solicitante,
         "prioridade": prioridade,
-        "cep": str(dados["cep"]).strip(),
-        "cidade": str(dados["cidade"]).strip(),
+        "cep": cep_formatado,
+        "cidade": cidade,
         "status": "aberta",
+        "valor_estimado_brl": valor,
     }
-    demandas.append(demanda)
-    return True, "Demanda cadastrada com sucesso."
+    DEMANDAS.append(demanda)
+    PROXIMO_ID += 1
+    return demanda
 
 
-def listar_demandas(demandas):
-    """Retorna a lista de demandas cadastradas."""
-    return demandas
+def listar_demandas():
+    """Retorna cópia da lista de demandas."""
+    return list(DEMANDAS)
 
 
-def buscar_demanda(demandas, identificador):
-    """Localiza uma demanda pelo ID."""
-    identificador = str(identificador).strip()
-    for demanda in demandas:
-        if demanda["id"] == identificador:
-            return demanda
-    return None
+def buscar_demanda(id_demanda):
+    """Busca pelo ID ou retorna None."""
+    try:
+        identificador = int(id_demanda)
+    except (TypeError, ValueError):
+        return None
+    return next((d for d in DEMANDAS if d["id"] == identificador), None)
 
 
-def atualizar_status(demandas, identificador, novo_status):
-    """Atualiza o status de uma demanda existente."""
-    demanda = buscar_demanda(demandas, identificador)
-    if demanda is None:
-        return False, "Demanda não encontrada."
-
-    novo_status = str(novo_status).strip().lower()
-    if novo_status not in STATUS_VALIDOS:
-        return False, "Status inválido."
-
-    demanda["status"] = novo_status
-    return True, "Status atualizado com sucesso."
+def filtrar_demandas(prioridade):
+    """Filtra por prioridade válida."""
+    prioridade = validar_prioridade(prioridade)
+    if not prioridade:
+        return []
+    return [d for d in DEMANDAS if d["prioridade"] == prioridade]
 
 
-def excluir_demanda(demandas, identificador):
-    """Exclui uma demanda pelo ID."""
-    demanda = buscar_demanda(demandas, identificador)
-    if demanda is None:
-        return False, "Demanda não encontrada."
-
-    demandas.remove(demanda)
-    return True, "Demanda excluída com sucesso."
-
-
-def solicitar_texto(mensagem):
-    """Solicita um texto não vazio."""
-    while True:
-        valor = input(mensagem).strip()
-        if valor:
-            return valor
-        print("Este campo não pode ficar vazio.")
+def atualizar_status(id_demanda, novo_status):
+    """Atualiza status para valor permitido; retorna True se alterou."""
+    demanda = buscar_demanda(id_demanda)
+    if not demanda or not isinstance(novo_status, str):
+        return False
+    status = novo_status.strip().lower()
+    if status not in STATUS_VALIDOS:
+        return False
+    demanda["status"] = status
+    return True
 
 
-def exibir_demandas(demandas):
-    """Mostra as demandas em formato organizado."""
+def excluir_demanda(id_demanda):
+    """Exclui registro pelo ID e retorna True se encontrou."""
+    demanda = buscar_demanda(id_demanda)
+    if not demanda:
+        return False
+    DEMANDAS.remove(demanda)
+    return True
+
+
+def obter_cotacao():
+    """Retorna cotação de dólar (valor, erro)."""
+    dados, erro = consultar_cotacao_dolar()
+    return (dados["valor"], None) if dados else (None, erro)
+
+
+def exibir_demandas(demandas=None):
+    """Exibe demandas e conversão estimada para USD se a API responder."""
+    demandas = DEMANDAS if demandas is None else demandas
     if not demandas:
-        print("\nNenhuma demanda cadastrada.")
+        print("Nenhuma demanda cadastrada.")
         return
-
-    print("\n" + "=" * 72)
-    print("DEMANDAS CADASTRADAS")
-    print("=" * 72)
-    for demanda in demandas:
-        print(
-            f"ID: {demanda['id']} | Título: {demanda['titulo']}\n"
-            f"Solicitante: {demanda['solicitante']} | "
-            f"Prioridade: {demanda['prioridade']}\n"
-            f"CEP: {demanda['cep']} | Cidade: {demanda['cidade']}\n"
-            f"Status: {demanda['status']}"
-        )
-        print("-" * 72)
-
-
-def menu():
-    """Executa o menu de gerenciamento pelo terminal."""
-    demandas = []
-
-    while True:
-        print("\n===== TECHFLOW CORE =====")
-        print("1 - Cadastrar demanda")
-        print("2 - Listar demandas")
-        print("3 - Buscar demanda")
-        print("4 - Atualizar status")
-        print("5 - Excluir demanda")
-        print("0 - Sair")
-
-        opcao = input("Escolha uma opção: ").strip()
-
-        if opcao == "1":
-            dados = {
-                "id": solicitar_texto("ID: "),
-                "titulo": solicitar_texto("Título: "),
-                "solicitante": solicitar_texto("Solicitante: "),
-                "prioridade": solicitar_texto(
-                    "Prioridade (baixa/media/alta): "
-                ),
-                "cep": solicitar_texto("CEP: "),
-                "cidade": solicitar_texto("Cidade: "),
-            }
-            sucesso, mensagem = cadastrar_demanda(demandas, dados)
-            print(mensagem)
-
-        elif opcao == "2":
-            exibir_demandas(listar_demandas(demandas))
-
-        elif opcao == "3":
-            identificador = solicitar_texto("Informe o ID: ")
-            demanda = buscar_demanda(demandas, identificador)
-            if demanda:
-                exibir_demandas([demanda])
-            else:
-                print("Demanda não encontrada.")
-
-        elif opcao == "4":
-            identificador = solicitar_texto("Informe o ID: ")
-            status = solicitar_texto(
-                "Novo status (aberta/em andamento/concluida): "
-            )
-            sucesso, mensagem = atualizar_status(
-                demandas, identificador, status
-            )
-            print(mensagem)
-
-        elif opcao == "5":
-            identificador = solicitar_texto("Informe o ID: ")
-            sucesso, mensagem = excluir_demanda(demandas, identificador)
-            print(mensagem)
-
-        elif opcao == "0":
-            print("Encerrando o TechFlow Core. Até mais!")
-            break
-
-        else:
-            print("Opção inválida. Escolha uma opção do menu.")
-
-
-if __name__ == "__main__":
-    menu()
+    cotacao, erro = obter_cotacao()
+    if cotacao:
+        print(f"Cotação USD/BRL: R$ {cotacao:.4f}")
+    else:
+        print(f"Cotação indisponível ({erro}); valores em reais serão exibidos.")
+    for d in demandas:
+        valor = d.get("valor_estimado_brl", 0)
+        usd = converter_brl_para_usd(valor, cotacao) if cotacao else None
+        print("-" * 60)
+        print(f"ID {d['id']} | {d['titulo']} | {d['status']}")
+        print(f"Solicitante: {d['solicitante']} | Prioridade: {d['prioridade']}")
+        print(f"CEP/Cidade: {d['cep']} / {d['cidade']}")
+        print(f"Estimativa: R$ {valor:.2f}" + (f" | US$ {usd:.2f}" if usd is not None else " | Conversão indisponível"))

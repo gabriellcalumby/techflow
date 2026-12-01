@@ -1,117 +1,61 @@
-
 """Funções utilitárias do TechFlow Core."""
-
-import os
+import re
 
 PRIORIDADES_VALIDAS = ("baixa", "media", "alta")
-
-
-def limpar_tela():
-    """Limpa a tela do terminal."""
-    comando = "cls" if os.name == "nt" else "clear"
-    os.system(comando)
-
-
-def exibir_cabecalho(titulo):
-    """Exibe um cabeçalho padronizado."""
-    print("=" * 50)
-    print(titulo.upper())
-    print("=" * 50)
+STATUS_VALIDOS = ("aberta", "em andamento", "concluida")
 
 
 def validar_texto(texto):
-    """Verifica se o texto não está vazio."""
-    return bool(str(texto).strip())
-
-
-def solicitar_texto(mensagem):
-    """Solicita um texto e impede que fique vazio."""
-    while True:
-        texto = input(mensagem).strip()
-
-        if validar_texto(texto):
-            return texto
-
-        print("Erro: o campo não pode ficar vazio.")
+    """Retorna texto normalizado se não estiver vazio; caso contrário None."""
+    if not isinstance(texto, str):
+        return None
+    texto = texto.strip()
+    return texto if texto else None
 
 
 def validar_prioridade(prioridade):
-    """Verifica se a prioridade informada é válida."""
-    prioridade = str(prioridade).strip().lower()
-    return prioridade in PRIORIDADES_VALIDAS
-
-
-def solicitar_prioridade():
-    """Solicita uma prioridade válida."""
-    while True:
-        prioridade = input(
-            "Prioridade (baixa/media/alta): "
-        ).strip().lower()
-
-        if validar_prioridade(prioridade):
-            return prioridade
-
-        print("Prioridade inválida!")
+    """Normaliza e valida uma prioridade."""
+    if not isinstance(prioridade, str):
+        return None
+    prioridade = prioridade.strip().lower()
+    return prioridade if prioridade in PRIORIDADES_VALIDAS else None
 
 
 def formatar_cep(cep):
-    """Valida e formata um CEP com oito dígitos.
-
-    Retorna o CEP no formato 00000-000 ou None se inválido.
-    """
-    numeros = ""
-
-    for caractere in str(cep):
-        if caractere.isdigit():
-            numeros += caractere
-
-    if len(numeros) != 8:
-        return None
-
-    return numeros[:5] + "-" + numeros[5:]
-    
-def entrada_segura(mensagem):
-    """
-    Solicita uma entrada ao usuário sem deixar o programa
-    encerrar inesperadamente.
-    """
-    try:
-        return input(mensagem).strip()
-
-    except (EOFError, KeyboardInterrupt):
-        print("\nOperação cancelada pelo usuário.")
-        return None
+    """Remove caracteres não numéricos e retorna CEP de oito dígitos ou None."""
+    numeros = re.sub(r"\D", "", str(cep))
+    return numeros if len(numeros) == 8 else None
 
 
 def validar_valor(valor):
-    """
-    Verifica se o valor informado é numérico e positivo.
-    """
+    """Converte valor monetário (aceita vírgula) e exige número positivo."""
     try:
-        valor = float(valor.replace(",", "."))
-
-        if valor <= 0:
+        if isinstance(valor, str):
+            valor = valor.strip().replace(".", "").replace(",", ".") if valor.count(",") == 1 else valor.strip()
+        numero = float(valor)
+        if numero <= 0:
             return None
-
-        return valor
-
-    except (ValueError, AttributeError):
+        return round(numero, 2)
+    except (TypeError, ValueError):
         return None
 
 
-def solicitar_valor(mensagem):
-    """
-    Solicita um valor monetário válido.
-    """
-    while True:
-        entrada = entrada_segura(mensagem)
+def entrada_segura(mensagem):
+    """Lê entrada e retorna None se a operação for interrompida."""
+    try:
+        return input(mensagem).strip()
+    except (EOFError, KeyboardInterrupt):
+        print("\nEntrada cancelada.")
+        return None
 
-        if entrada is None:
-            return None
 
-        valor = validar_valor(entrada)
+def limpar_tela():
+    """Exibe separador visual compatível com qualquer terminal."""
+    print("\n" + "=" * 64)
 
-        if valor is not None:
-            return valor
 
-        print("Valor inválido! Digite um número maior que zero.")
+def exibir_cabecalho(titulo):
+    """Exibe título de seção."""
+    limpar_tela()
+    print(titulo.upper())
+    print("=" * 64)

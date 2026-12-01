@@ -1,1 +1,1 @@
-
+"""Pacote TechFlow Core."""
