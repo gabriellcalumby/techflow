@@ -1,0 +1,9 @@
+
+Pra funcionar use no terminal
+cd C:(caminho ate a pasta arquivos)
+py -m src.main
+
+
+
+
+
